@@ -26,10 +26,10 @@ class ContractTest(unittest.TestCase):
                 archive.writestr(name, b"example")
         return path
 
-    def make_tar(self, mode=0o755, link=False):
+    def make_tar(self, mode=0o755, link=False, name="./tool"):
         path = self.folder / "out.tar.gz"
         with tarfile.open(path, "w:gz") as archive:
-            entry = tarfile.TarInfo("./tool")
+            entry = tarfile.TarInfo(name)
             entry.mode = mode
             if link:
                 entry.type = tarfile.SYMTYPE
@@ -67,6 +67,33 @@ class ContractTest(unittest.TestCase):
         path = self.folder / "broken.zip"
         path.write_bytes(b"not a zip")
         self.assertEqual(self.check(path, "tool").returncode, 2)
+
+
+
+    def test_exact_path_requires_full_location(self):
+        required = "usr/share/zoneinfo/Asia/Tokyo"
+        wrong = self.make_zip(["usr/share/zoneinfo/Etc/UTC", "debug/" + required])
+        result = self.check(wrong, required, "--exact-path")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(json.loads(result.stdout)["same_name_elsewhere"], ["debug/" + required])
+        correct = self.make_zip(["./" + required, "usr/share/zoneinfo/Etc/UTC"])
+        result = self.check(correct, required, "--exact-path")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["exact_entries"], 1)
+
+    def test_exact_tar_requires_regular_file_at_path(self):
+        path = "usr/share/zoneinfo/Asia/Tokyo"
+        self.assertEqual(self.check(self.make_tar(name="./" + path), path, "--exact-path").returncode, 0)
+        result = self.check(self.make_tar(link=True, name=path), path, "--exact-path")
+        self.assertEqual(json.loads(result.stdout)["reason"], "not-a-nonempty-regular-file")
+
+    def test_exact_path_rejects_duplicates_and_noncanonical_requests(self):
+        required = "share/Asia/Tokyo"
+        result = self.check(self.make_zip([required, "./" + required]), required, "--exact-path")
+        self.assertEqual(json.loads(result.stdout)["reason"], "ambiguous-exact-entry")
+        for name in ("/" + required, "share//Tokyo", "share/../Tokyo", "share/./Tokyo", "C:/Tokyo"):
+            self.assertEqual(self.check(self.make_zip([required]), name, "--exact-path").returncode, 2)
+        self.assertEqual(self.check(self.make_zip([required]), required).returncode, 2)
 
 
 if __name__ == "__main__":

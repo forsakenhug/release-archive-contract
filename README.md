@@ -19,6 +19,21 @@ link, must occupy the expected root path. The Unix option checks mode bits.
 The tool reads metadata only. It does not extract or run files, validate
 executable format or certify the archive for safe extraction.
 
+
+## Check a path inside an archive
+
+Use `--exact-path` for a file that belongs in a specific subdirectory:
+
+```sh
+python release_archive_contract.py rootfs.tar.gz usr/share/zoneinfo/Asia/Tokyo --exact-path
+```
+
+The path is relative to the archive root, uses forward slashes, and is
+case-sensitive. A match under an extra directory does not pass. JSON includes
+the count of exact entries and up to 20 same-name entries elsewhere. This
+still requires a nonempty regular file; symlink targets are not followed. Run
+once per expected file. The root-only contract is unchanged without the flag.
+
 ## Verified example
 
 - [BoneDry v0.2.0 Windows ZIP](https://github.com/wrong-nebula/bonedry/releases/download/v0.2.0/bonedry-windows-x86_64.zip): fails a root contract for `bonedry.exe`; the match is nested under `target/x86_64-pc-windows-msvc/release/`.
